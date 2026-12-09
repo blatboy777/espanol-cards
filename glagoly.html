@@ -53,7 +53,7 @@ input.wrong{border-color:var(--bad);background:var(--badbg)}
 <div class="chips" id="tenses"></div>
 <div class="chips"><button id="m-table" class="on">Таблица</button><button id="m-cards">Карточки форм</button><button id="m-blitz">Блиц: одна форма</button><button id="f-all" class="on">Все</button><button id="f-reg">Правильные</button><button id="f-irr">Неправильные</button></div>
 <div class="card" id="card"></div>
-<div class="foot"><span>Ударения можно не ставить. <a href="index.html">Карточки</a> · <a href="urok4.html">Урок 4</a></span><button id="reset">Сбросить</button></div>
+<div class="foot"><span>Ударения можно не ставить. <a href="index.html">Карточки</a> · <a href="lessons.html">Уроки</a></span><button id="reset">Сбросить</button></div>
 </main>
 <script>
 const P=["yo","tú","él / ella / usted","nosotros","vosotros","ellos / ellas / ustedes"];
@@ -75,8 +75,32 @@ contar:["cuento","cuentas","cuenta","contamos","contáis","cuentan"],volver:["vu
 tener:["tengo","tienes","tiene","tenemos","tenéis","tienen"],decir:["digo","dices","dice","decimos","decís","dicen"],
 hacer:["hago","haces","hace","hacemos","hacéis","hacen"],ver:["veo","ves","ve","vemos","veis","ven"]};
 // открываются по мере прохождения: добавляю формы времени и ставлю open:true
-const TENSES=[{id:"presente",name:"Presente",open:true},{id:"perfecto",name:"Perfecto compuesto · урок 5",open:false},{id:"futuro",name:"Futuro · урок 7",open:false},{id:"indefinido",name:"Indefinido · уроки 8–9",open:false},{id:"imperfecto",name:"Imperfecto · урок 10",open:false},{id:"condicional",name:"Condicional · урок 12",open:false},{id:"pluscuamperfecto",name:"Pluscuamperfecto · урок 13",open:false}];
-const UNITS=[].concat(...TENSES.filter(t=>t.open).map(t=>V.map(([inf,ru])=>({id:inf+"|"+t.id,inf,ru,tense:t,irr:!!IRR[inf],forms:IRR[inf]||reg(inf)}))));
+const PART={leer:"leído",ser:"sido",ir:"ido",venir:"venido",tener:"tenido",salir:"salido",poder:"podido",querer:"querido",estar:"estado",escribir:"escrito",hacer:"hecho",decir:"dicho",ver:"visto",volver:"vuelto",poner:"puesto"};
+const part=i=>PART[i]||i.slice(0,-2)+(i.endsWith("ar")?"ado":"ido");
+const aux=(h,i)=>h.map(x=>x+" "+part(i));
+const HE=["he","has","ha","hemos","habéis","han"],HAB=["había","habías","había","habíamos","habíais","habían"];
+const FS={poder:"podr",poner:"pondr",querer:"querr",salir:"saldr",tener:"tendr",venir:"vendr",decir:"dir",hacer:"har"};
+const futuro=i=>["é","ás","á","emos","éis","án"].map(e=>(FS[i]||i)+e);
+const cond=i=>["ía","ías","ía","íamos","íais","ían"].map(e=>(FS[i]||i)+e);
+const IMPR={ser:["era","eras","era","éramos","erais","eran"],ir:["iba","ibas","iba","íbamos","ibais","iban"],ver:["veía","veías","veía","veíamos","veíais","veían"]};
+const impReg=i=>(i.endsWith("ar")?["aba","abas","aba","ábamos","abais","aban"]:["ía","ías","ía","íamos","íais","ían"]).map(e=>i.slice(0,-2)+e);
+const INDI={ser:["fui","fuiste","fue","fuimos","fuisteis","fueron"],ir:["fui","fuiste","fue","fuimos","fuisteis","fueron"],ver:["vi","viste","vio","vimos","visteis","vieron"],leer:["leí","leíste","leyó","leímos","leísteis","leyeron"],
+estar:["estuve","estuviste","estuvo","estuvimos","estuvisteis","estuvieron"],tener:["tuve","tuviste","tuvo","tuvimos","tuvisteis","tuvieron"],venir:["vine","viniste","vino","vinimos","vinisteis","vinieron"],
+poder:["pude","pudiste","pudo","pudimos","pudisteis","pudieron"],poner:["puse","pusiste","puso","pusimos","pusisteis","pusieron"],querer:["quise","quisiste","quiso","quisimos","quisisteis","quisieron"],
+decir:["dije","dijiste","dijo","dijimos","dijisteis","dijeron"],hacer:["hice","hiciste","hizo","hicimos","hicisteis","hicieron"],empezar:["empecé","empezaste","empezó","empezamos","empezasteis","empezaron"]};
+const indReg=i=>(i.endsWith("ar")?["é","aste","ó","amos","asteis","aron"]:["í","iste","ió","imos","isteis","ieron"]).map(e=>i.slice(0,-2)+e);
+const GEN={
+presente:[i=>IRR[i]||reg(i),reg],
+perfecto:[i=>aux(HE,i),i=>aux(HE,i)],
+pluscuamperfecto:[i=>aux(HAB,i),i=>aux(HAB,i)],
+futuro:[futuro,i=>["é","ás","á","emos","éis","án"].map(e=>i+e)],
+condicional:[cond,i=>["ía","ías","ía","íamos","íais","ían"].map(e=>i+e)],
+imperfecto:[i=>IMPR[i]||impReg(i),impReg],
+indefinido:[i=>INDI[i]||indReg(i),indReg]};
+// ponytail: perfecto/pluscuamperfecto «неправильные» = с особым причастием
+const SPECIAL_PART=new Set(["escribir","hacer","decir","ver","volver","poner"]);
+const TENSES=[{id:"presente",name:"Presente",open:true},{id:"perfecto",name:"Perfecto compuesto · урок 5",open:true},{id:"futuro",name:"Futuro · урок 7",open:true},{id:"indefinido",name:"Indefinido · уроки 8–9",open:true},{id:"imperfecto",name:"Imperfecto · урок 10",open:true},{id:"condicional",name:"Condicional · урок 12",open:true},{id:"pluscuamperfecto",name:"Pluscuamperfecto · урок 13",open:true}];
+const UNITS=[].concat(...TENSES.filter(t=>t.open).map(t=>V.map(([inf,ru])=>{const g=GEN[t.id],forms=g[0](inf),irr=(t.id==="perfecto"||t.id==="pluscuamperfecto")?SPECIAL_PART.has(inf):JSON.stringify(forms)!==JSON.stringify(g[1](inf));return {id:inf+"|"+t.id,inf,ru,tense:t,irr,forms}})));
 const KEY="es-verbs-v1",INT=[1,2,4,8,16,30],NEW=5;
 let S={};try{S=JSON.parse(localStorage.getItem(KEY)||"{}")}catch(e){}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
@@ -151,7 +175,7 @@ function nextCard(){
   const {u,i}=cur;
   card.innerHTML=`<div class="tag">${u.tense.name} · неправильный глагол</div><div class="verb">${u.inf} <span style="color:var(--acc)">· ${P[i]}</span></div><div class="ru">${u.ru}</div><div class="big" id="ans" style="min-height:42px"></div><div class="ru" id="rl" style="text-align:center"></div><div class="row"><button class="primary" id="show">Показать</button></div>`;
   $("show").onclick=()=>{
-    $("ans").textContent=u.forms[i];$("rl").textContent=RULE[u.inf]||"";speak(u.forms[i]);
+    $("ans").textContent=u.forms[i];$("rl").textContent=u.tense.id==="presente"?(RULE[u.inf]||""):"";speak(u.forms[i]);
     $("card").querySelector(".row").innerHTML=`<button id="no" style="background:var(--bad);border-color:var(--bad);color:var(--ink-on)">Не помню</button><button id="yes" style="background:var(--ok);border-color:var(--ok);color:var(--ink-on)">Помню</button>`;
     const grade=ok=>{const s=S[cur.id]||{box:0};if(ok){s.box=Math.min(5,s.box+1);s.due=day(INT[s.box])}else{s.box=0;s.due=day(0);queue.push(cur)}S[cur.id]=s;save();nextCard()};
     $("no").onclick=()=>grade(false);$("yes").onclick=()=>grade(true);
