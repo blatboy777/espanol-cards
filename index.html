@@ -37,6 +37,7 @@ input{font:inherit;font-size:22px;width:100%;padding:10px;border-radius:10px;bor
 .foot{margin-top:22px;display:flex;justify-content:space-between;align-items:center;gap:10px;color:var(--mut);font-size:13px}
 .foot button{font-size:13px;padding:6px 10px;white-space:nowrap}
 #flt{flex-wrap:wrap;margin-top:8px}#flt button{padding:6px 10px;font-size:13px}#flt small{opacity:.6}
+.opt{display:block;width:100%;text-align:left;margin-bottom:8px}.opt.right{border-color:var(--ok);background:var(--okbg,transparent)}.opt.wrong{border-color:var(--bad);background:var(--badbg,transparent)}#btns.col{flex-direction:column;gap:0}
 </style>
 </head>
 <body>
@@ -46,6 +47,7 @@ input{font:inherit;font-size:22px;width:100%;padding:10px;border-radius:10px;bor
 <div class="bar"><i id="bar"></i></div>
 <div class="modes">
   <button id="m-cards" class="on">Карточки</button>
+  <button id="m-choice">Выбор</button>
   <button id="m-type">Печатать</button>
   <button id="dir">RU → ES</button>
 </div>
@@ -813,12 +815,14 @@ const norm=s=>s.normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase().replace(/[
 const $=id=>document.getElementById(id);
 let flt=localStorage.getItem("es-cards-flt")||"all";
 const POOL=()=>flt==="all"?WORDS:WORDS.filter(w=>flt==="1"?w[2]==="1":w[2]===flt);
-let mode="cards",dir="ru-es",queue=[],cur=null,revealed=false,extraNew=0,resetArmed=false;
+let mode="cards",dir="ru-es",queue=[],cur=null,revealed=false,extraNew=0,resetArmed=false,portion=[],portionDone=false,consol=false,cd="ru-es";
+const shuf=a=>a.slice().sort(()=>Math.random()-.5);
 
 function build(){
   const t=day();
   const due=POOL().filter(w=>S[w[0]]&&S[w[0]].due<=t).sort(()=>Math.random()-.5);
-  const fresh=POOL().filter(w=>!S[w[0]]).slice(0,NEW_PER_SESSION+extraNew);
+  const fresh=POOL().filter(w=>!S[w[0]]).slice(0,NEW_PER_SESSION);
+  portion=fresh;portionDone=false;consol=false;
   queue=due.concat(fresh);
 }
 function stats(){
@@ -831,6 +835,7 @@ function stats(){
 }
 function speak(t){try{const u=new SpeechSynthesisUtterance(t);u.lang="es-ES";speechSynthesis.cancel();speechSynthesis.speak(u)}catch(e){}}
 function grade(ok){
+  if(consol){if(!ok){S[cur[0]]={box:0,due:day(0)};save();queue.push(cur)}next();return}
   const k=cur[0],s=S[k]||{box:0};
   if(ok){s.box=Math.min(5,s.box+1);s.due=day(INT[s.box])}
   else{s.box=0;s.due=day(0);queue.push(cur)}
@@ -840,11 +845,38 @@ function next(){
   stats();revealed=false;cur=queue.shift();
   const card=$("card"),btns=$("btns");
   if(!cur){
-    card.innerHTML=`<div class="q">На сегодня всё</div><div class="hint">Возвращайтесь завтра: вспомненные слова вернутся по расписанию.</div>`;
-    btns.innerHTML=`<button class="primary" id="more">Ещё 10 новых слов</button>`;
-    $("more").onclick=()=>{extraNew+=10;build();next()};
+    if(consol){consol=false;portionDone=true}
+    if(portion.length&&!portionDone){
+      card.innerHTML=`<div class="q">Порция пройдена</div><div class="hint">Закрепим выбором: ${portion.length} слов, ошибки будут повторяться, пока не ответите верно.</div>`;
+      btns.className="row";btns.innerHTML=`<button class="primary" id="cons">Закрепить выбором</button><button id="skip">Пропустить</button>`;
+      $("cons").onclick=()=>{consol=true;queue=shuf(portion);next()};
+      $("skip").onclick=()=>{portionDone=true;next()};
+      return;
+    }
+    card.innerHTML=`<div class="q">${portion.length?"Порция закреплена":"На сегодня всё"}</div><div class="hint">Вернётся по расписанию: слова, которые вы вспомнили, появятся через 1, 2, 4, 8, 16, 30 дней.</div>`;
+    btns.className="row";btns.innerHTML=`<button class="primary" id="more">Следующая порция (10 новых)</button>`;
+    $("more").onclick=()=>{build();next()};
     return;
   }
+  if(mode==="choice"||consol){
+    cd=consol?(Math.random()<.5?"ru-es":"es-ru"):dir;
+    const key=cd==="ru-es"?0:1,fq=cd==="ru-es"?cur[1]:cur[0];
+    const base=POOL().length>=6?POOL():WORDS;
+    const ops=shuf([cur].concat(shuf(base.filter(w=>w[0]!==cur[0]&&w[key]!==cur[key])).slice(0,3)));
+    card.innerHTML=`<div class="q">${fq}</div><div class="hint">${consol?"Закрепление: ":""}выберите ${cd==="ru-es"?"перевод на испанский":"перевод на русский"}</div><div class="fb" id="fb"></div>`;
+    btns.className="row col";btns.innerHTML="";
+    if(cd==="es-ru")speak(cur[0]);
+    ops.forEach(w=>{const b=document.createElement("button");b.className="opt";b.textContent=w[key];
+      b.onclick=()=>{if(revealed)return;revealed=true;const ok=w===cur;
+        b.classList.add(ok?"right":"wrong");
+        [...btns.children].forEach(x=>{if(x.textContent===cur[key])x.classList.add("right")});
+        $("fb").className="fb "+(ok?"ok":"bad");$("fb").textContent=ok?"Верно":"Правильно: "+cur[key];
+        speak(cur[0]);
+        const go=document.createElement("button");go.className=ok?"ok":"primary";go.textContent="Дальше";go.style.marginTop="6px";go.onclick=()=>grade(ok);btns.appendChild(go);go.focus()};
+      btns.appendChild(b)});
+    return;
+  }
+  btns.className="row";
   const front=dir==="ru-es"?cur[1]:cur[0];
   if(mode==="cards"){
     card.innerHTML=`<div class="q">${front}</div><div class="a" id="ans"></div><div class="hint" id="h">Вспомните, потом нажмите «Показать»</div>`;
@@ -876,7 +908,8 @@ function reveal(){
   $("btns").innerHTML=`<button class="bad" id="no">Не помню</button><button class="ok" id="yes">Помню</button>`;
   $("no").onclick=()=>grade(false);$("yes").onclick=()=>grade(true);
 }
-function setMode(m){mode=m;$("m-cards").className=m==="cards"?"on":"";$("m-type").className=m==="type"?"on":"";$("dir").hidden=m!=="cards";build();next()}
+function setMode(m){mode=m;$("m-cards").className=m==="cards"?"on":"";$("m-choice").className=m==="choice"?"on":"";$("m-type").className=m==="type"?"on":"";$("dir").hidden=m==="type";build();next()}
+$("m-choice").onclick=()=>setMode("choice");
 $("m-cards").onclick=()=>setMode("cards");
 $("m-type").onclick=()=>{dir="ru-es";$("dir").textContent="RU → ES";setMode("type")};
 $("dir").onclick=()=>{dir=dir==="ru-es"?"es-ru":"ru-es";$("dir").textContent=dir==="ru-es"?"RU → ES":"ES → RU";build();next()};
@@ -886,7 +919,7 @@ $("reset").onclick=()=>{
 };
 const LABELS=[["all","Все"],["1","1–4"]].concat([5,6,7,8,9,10,11,12,13].map(n=>[String(n),"Ур. "+n]));
 function drawFlt(){$("flt").innerHTML=LABELS.map(([k,t])=>{const n=k==="all"?WORDS.length:WORDS.filter(w=>w[2]===k).length;return `<button data-k="${k}" class="${k===flt?"on":""}">${t} <small>${n}</small></button>`}).join("");
-  $("flt").querySelectorAll("button").forEach(b=>b.onclick=()=>{flt=b.dataset.k;try{localStorage.setItem("es-cards-flt",flt)}catch(e){}extraNew=0;drawFlt();build();next()})}
+  $("flt").querySelectorAll("button").forEach(b=>b.onclick=()=>{flt=b.dataset.k;try{localStorage.setItem("es-cards-flt",flt)}catch(e){}drawFlt();build();next()})}
 drawFlt();build();next();
 </script>
 </body>
